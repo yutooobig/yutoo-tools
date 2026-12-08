@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>取色器 · Color Picker</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 16px;
+    background: radial-gradient(circle at 25% 0%, #1b2233 0%, #0a0c11 65%);
+    color: #e7ebf3;
+    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .app { width: 100%; max-width: 800px; }
+
+  .head { text-align: center; margin-bottom: 22px; }
+  .head h1 {
+    margin: 0 0 6px;
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+  .head p { margin: 0; font-size: 13px; color: #7d869b; }
+
+  .layout {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .card {
+    background: linear-gradient(180deg, #161a22 0%, #12151c 100%);
+    border: 1px solid #242a36;
+    border-radius: 20px;
+    padding: 20px;
+    box-shadow: 0 24px 50px -24px rgba(0,0,0,.9);
+  }
+
+  .wheel-card { width: 340px; flex: none; }
+  .info-card  { width: 340px; flex: none; }
+
+  /* ------- 色盘 ------- */
+  .wheel-wrap {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    margin-bottom: 20px;
+    touch-action: none;
+  }
+  .wheel-wrap canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border-radius: 50%;
+    cursor: crosshair;
+    box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 18px 40px -18px rgba(0,0,0,1);
+  }
+  .cursor {
+    position: absolute;
+    width: 20px; height: 20px;
+    border-radius: 50%;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.5), 0 3px 10px rgba(0,0,0,.6);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    transition: background-color .08s linear;
+  }
+
+  /* ------- 滑块 ------- */
+  .slider-group { margin-bottom: 14px; }
+  .slider-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #8b93a7;
+    margin-bottom: 8px;
+    letter-spacing: .04em;
+  }
+  .slider-label span:last-child { color: #c7cfdd; font-variant-numeric: tabular-nums; }
+
+  .track {
+    position: relative;
+    height: 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    touch-action: none;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
+    background: #0e1117;
+  }
+  .track .fill {
+    position: absolute;
+    inset: 0;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+  .track .thumb {
+    position: absolute;
+    top: 50%;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0,0,0,.65);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+  .track.alpha {
+    background-image:
+      linear-gradient(45deg, #3a3f4b 25%, transparent 25%),
+      linear-gradient(-45deg, #3a3f4b 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #3a3f4b 75%),
+      linear-gradient(-45deg, transparent 75%, #3a3f4b 75%);
+    background-size: 10px 10px;
+    background-position: 0 0, 0 5px, 5px -5px, -5px 0;
+    background-color: #191d25;
+  }
+
+  /* ------- 按钮 ------- */
+  .btn-row { display: flex; gap: 10px; margin-top: 18px; }
+  .btn-row button {
+    flex: 1;
+    padding: 10px 12px;
+    border-radius: 11px;
+    border: 1px solid #2b3240;
+    background: #1b202a;
+    color: #cdd5e3;
+    font-size: 13px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: .15s;
+  }
+  .btn-row button:hover:not(:disabled) {
+    background: #232a37;
+    border-color: #3a455a;
+    color: #fff;
+  }
+  .btn-row button:active:not(:disabled) { transform: translateY(1px); }
+  .btn-row button:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* ------- 预览 & HEX ------- */
+  .preview { display: flex; gap: 14px; margin-bottom: 20px; }
+
+  .checker {
+    width: 86px; height: 86px;
+    flex: none;
+    border-radius: 16px;
+    overflow: hidden;
+    background-image:
+      linear-gradient(45deg, #2c313b 25%, transparent 25%),
+      linear-gradient(-45deg, #2c313b 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #2c313b 75%),
+      linear-gradient(-45deg, transparent 75%, #2c313b 75%);
+    background-size: 12px 12px;
+    background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+    background-color: #1a1e26;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.1);
+  }
+  .preview-color { width: 100%; height: 100%; }
+
+  .hex-box { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+  .hex-box > label {
+    font-size: 11px;
+    letter-spacing: .12em;
+    color: #7d869b;
+    font-weight: 600;
+  }
+  .hex-line { display: flex; gap: 8px; }
+  .hex-line input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px;
+    border-radius: 11px;
+    border: 1px solid #262b36;
+    background: #0e1117;
+    color: #eef2f9;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: .06em;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    outline: none;
+    transition: .15s;
+  }
+  .hex-line input:focus {
+    border-color: #4f8cff;
+    box-shadow: 0 0 0 3px rgba(79,140,255,.16);
+  }
+  .hex-line button {
+    padding: 0 14px;
+    border-radius: 11px;
+    border: 1px solid #2b3240;
+    background: #1b202a;
+    color: #cdd5e3;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    transition: .15s;
+  }
+  .hex-line button:hover { background: #232a37; color: #fff; }
+
+  /* ------- 数值行 ------- */
+  .rows { display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px; }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+  .row .k {
+    width: 42px;
+    flex: none;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    color: #6f7889;
+  }
+  .row .v {
+    font-size: 13px;
+    color: #c7cfdd;
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  .inputs { display: flex; align-items: center; gap: 5px; }
+  .inputs .sep { color: #4a5261; font-size: 12px; }
+  .inputs input {
+    width: 58px;
+    padding: 7px 4px;
+    border-radius: 9px;
+    border: 1px solid #262b36;
+    background: #0e1117;
+    color: #e7ebf3;
+    font-size: 13px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    font-family: inherit;
+    outline: none;
+    transition: .15s;
+  }
+  .inputs input:focus {
+    border-color: #4f8cff;
+    box-shadow: 0 0 0 3px rgba(79,140,255,.16);
+  }
+  input[type=number]::-webkit-outer-spin-button,
+  input[type=number]::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  input[type=number] { -moz-appearance: textfield; appearance: textfield; }
+
+  /* ------- 历史 ------- */
+  .history-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #8b93a7;
+    margin-bottom: 10px;
+  }
+  .history-head button {
+    background: none;
+    border: none;
+    color: #6f7889;
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    padding: 2px 4px;
+  }
+  .history-head button:hover { color: #c7cfdd; }
+
+  .swatches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 32px;
+  }
+  .swatches .empty { font-size: 12px; color: #4a5261; }
+  .swatch {
+    width: 32px; height: 32px;
+    border-radius: 9px;
+    cursor: pointer;
+    border: 1px solid rgba(255,255,255,.14);
+    transition: transform .12s, box-shadow .12s;
+    padding: 0;
+  }
+  .swatch:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px -4px rgba(0,0,0,.8);
+  }
+
+  /* ------- Toast ------- */
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 36px;
+    transform: translate(-50%, 14px);
+    background: #eef2f9;
+    color: #12151c;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 18px;
+    border-radius: 999px;
+    opacity: 0;
+    pointer-events: none;
+    transition: .25s ease;
+    z-index: 99;
+  }
+  .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  @media (max-width: 740px) {
+    .wheel-card, .info-card { width: min(100%, 360px); }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="head">
+    <h1>取色器</h1>
+    <p>拖动色盘拾取颜色 · 支持 HEX / RGB / HSL / HSV</p>
+  </div>
+
+  <div class="layout">
+    <!-- ============ 色盘 ============ -->
+    <div class="card wheel-card">
+      <div class="wheel-wrap" id="wheelWrap">
+        <canvas id="wheel"></canvas>
+        <div class="cursor" id="cursor"></div>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label"><span>明度</span><span id="vLabel">100%</span></div>
+        <div class="track" id="vTrack">
+          <div class="fill" id="vFill"></div>
+          <div class="thumb" id="vThumb"></div>
+        </div>
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label"><span>透明度</span><span id="aLabel">100%</span></div>
+        <div class="track alpha" id="aTrack">
+          <div class="fill" id="aFill"></div>
+          <div class="thumb" id="aThumb"></div>
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button id="eyedropperBtn">吸管取色</button>
+        <button id="randomBtn">随机颜色</button>
+      </div>
+    </div>
+
+    <!-- ============ 数值 ============ -->
+    <div class="card info-card">
+      <div class="preview">
+        <div class="checker"><div class="preview-color" id="previewColor"></div></div>
+        <div class="hex-box">
+          <label>HEX</label>
+          <div class="hex-line">
+            <input id="hexInput" value="#FF0000" spellcheck="false" autocomplete="off">
+            <button id="copyHex">复制</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="rows">
+        <div class="row">
+          <span class="k">RGB</span>
+          <div class="inputs">
+            <input type="number" id="rIn" min="0" max="255" value="255">
+            <span class="sep">,</span>
+            <input type="number" id="gIn" min="0" max="255" value="0">
+            <span class="sep">,</span>
+            <input type="number" id="bIn" min="0" max="255" value="0">
+          </div>
+        </div>
+        <div class="row"><span class="k">HSL</span><span class="v" id="hslOut">—</span></div>
+        <div class="row"><span class="k">HSV</span><span class="v" id="hsvOut">—</span></div>
+        <div class="row"><span class="k">CMYK</span><span class="v" id="cmykOut">—</span></div>
+      </div>
+
+      <div class="history">
+        <div class="history-head">
+          <span>最近取色</span>
+          <button id="clearHistory">清空</button>
+        </div>
+        <div class="swatches" id="swatches">
+          <span class="empty">拖动色盘开始取色…</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     颜色转换工具
+     ========================================================= */
+  function hsvToRgb(h, s, v) {
+    h = ((h % 360) + 360) % 360;
+    const c = v * s;
+    const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+    const m = v - c;
+    let r = 0, g = 0, b = 0;
+    const seg = Math.floor(h / 60);
+    switch (seg) {
+      case 0: r = c; g = x; break;
+      case 1: r = x; g = c; break;
+      case 2: g = c; b = x; break;
+      case 3: g = x; b = c; break;
+      case 4: r = x; b = c; break;
+      default: r = c; b = x; break;
+    }
+    return [
+      Math.round((r + m) * 255),
+      Math.round((g + m) * 255),
+      Math.round((b + m) * 255)
+    ];
+  }
+
+  function rgbToHsv(r, g, b, fallbackHue) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    if (d === 0) {
+      h = (fallbackHue === undefined ? 0 : fallbackHue);
+    } else if (max === r) {
+      h = ((g - b) / d) % 6;
+    } else if (max === g) {
+      h = (b - r) / d + 2;
+    } else {
+      h = (r - g) / d + 4;
+    }
+    h *= 60;
+    if (h < 0) h += 360;
+    const s = max === 0 ? 0 : d / max;
+    return [h, s, max];
+  }
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const l = (max + min) / 2;
+    const d = max - min;
+    let h = 0, s = 0;
+    if (d !== 0) {
+      s = d / (1 - Math.abs(2 * l - 1));
+      if (max === r) h = ((g - b) / d) % 6;
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    return [h, s * 100, l * 100];
+  }
+
+  function rgbToHex(r, g, b) {
+    return '#' + [r, g, b]
+      .map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0'))
+      .join('')
+      .toUpperCase();
+  }
+
+  function hexToRgb(hex) {
+    let s = String(hex).trim().replace(/^#/, '');
+    if (s.length === 3) s = s.split('').map(c => c + c).join('');
+    if (!/^[0-9a-fA-F]{6}$/.test(s)) return null;
+    return [
+      parseInt(s.slice(0, 2), 16),
+      parseInt(s.slice(2, 4), 16),
+      parseInt(s.slice(4, 6), 16)
+    ];
+  }
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const fmt = n => Math.round(n * 10) / 10;
+
+  /* =========================================================
+     状态
+     ========================================================= */
+  const state = { h: 0, s: 1, v: 1, a: 1 };
+
+  /* =========================================================
+     DOM
+     ========================================================= */
+  const $ = id => document.getElementById(id);
+
+  const wheel      = $('wheel');
+  const wctx       = wheel.getContext('2d');
+  const cursorEl   = $('cursor');
+
+  const previewColor = $('previewColor');
+  const hexInput     = $('hexInput');
+  const copyHexBtn   = $('copyHex');
+
+  const rIn = $('rIn'), gIn = $('gIn'), bIn = $('bIn');
+  const hslOut = $('hslOut'), hsvOut = $('hsvOut'), cmykOut = $('cmykOut');
+
+  const vTrack = $('vTrack'), vFill = $('vFill'), vThumb = $('vThumb'), vLabel = $('vLabel');
+  const aTrack = $('aTrack'), aFill = $('aFill'), aThumb = $('aThumb'), aLabel = $('aLabel');
+
+  const eyedropperBtn = $('eyedropperBtn');
+  const randomBtn     = $('randomBtn');
+  const clearHistory  = $('clearHistory');
+  const swatchesEl    = $('swatches');
+  const toastEl       = $('toast');
+
+  /* =========================================================
+     绘制色盘（色相 = 角度，饱和度 = 半径，明度固定为 1）
+     ========================================================= */
+  let drawnSize = 0;
+
+  function renderWheel() {
+    const cssSize = wheel.clientWidth;
+    if (!cssSize) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const px = Math.round(cssSize * dpr);
+    if (px === drawnSize) return;
+    drawnSize = px;
+
+    wheel.width = px;
+    wheel.height = px;
+
+    const w = px, h = px;
+    const cx = w / 2, cy = h / 2;
+    const R = w / 2 - dpr;          // 半径（设备像素）
+    const img = wctx.createImageData(w, h);
+    const data = img.data;
+
+    for (let y = 0; y < h; y++) {
+      const dy = y - cy + 0.5;
+      const rowBase = y * w;
+      for (let x = 0; x < w; x++) {
+        const dx = x - cx + 0.5;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        const idx = (rowBase + x) << 2;
+
+        if (dist >= R) { data[idx + 3] = 0; continue; }
+
+        let hue = Math.atan2(dy, dx) * 180 / Math.PI + 90;
+        if (hue < 0) hue += 360;
+
+        const sat = dist / R;
+        const rgb = hsvToRgb(hue, sat, 1);
+
+        data[idx]     = rgb[0];
+        data[idx + 1] = rgb[1];
+        data[idx + 2] = rgb[2];
+
+        // 边缘 1px 抗锯齿
+        const edge = R - dist;
+        data[idx + 3] = edge < 1 ? Math.round(edge * 255) : 255;
+      }
+    }
+
+    wctx.putImageData(img, 0, 0);
+  }
+
+  /* =========================================================
+     核心刷新
+     ========================================================= */
+  function update(skip) {
+    const [r, g, b] = hsvToRgb(state.h, state.s, state.v);
+    const hex = rgbToHex(r, g, b);
+
+    /* 预览色块 */
+    previewColor.style.background = `rgba(${r},${g},${b},${state.a})`;
+
+    /* HEX 输入框 */
+    if (skip !== 'hex') hexInput.value = hex;
+
+    /* RGB 输入框 */
+    if (skip !== 'rgb') {
+      rIn.value = r;
+      gIn.value = g;
+      bIn.value = b;
+    }
+
+    /* 其它格式 */
+    const [hslH, hslS, hslL] = rgbToHsl(r, g, b);
+    hslOut.textContent  = `${Math.round(hslH)}°, ${Math.round(hslS)}%, ${Math.round(hslL)}%`;
+    hsvOut.textContent  = `${Math.round(state.h)}°, ${Math.round(state.s * 100)}%, ${Math.round(state.v * 100)}%`;
+
+    const k = 1 - Math.max(r, g, b) / 255;
+    if (k >= 1) {
+      cmykOut.textContent = 'C 0%  M 0%  Y 0%  K 100%';
+    } else {
+      const c = (1 - r / 255 - k) / (1 - k);
+      const m = (1 - g / 255 - k) / (1 - k);
+      const y = (1 - b / 255 - k) / (1 - k);
+      cmykOut.textContent =
+        `C ${Math.round(c * 100)}%  M ${Math.round(m * 100)}%  Y ${Math.round(y * 100)}%  K ${Math.round(k * 100)}%`;
+    }
+
+    /* 色盘游标 */
+    const ang = (state.h - 90) * Math.PI / 180;
+    const rad = state.s;
+    cursorEl.style.left = (50 + Math.cos(ang) * rad * 50) + '%';
+    cursorEl.style.top  = (50 + Math.sin(ang) * rad * 50) + '%';
+    cursorEl.style.background = hex;
+
+    /* 明度滑块 */
+    const pureRgb = hsvToRgb(state.h, state.s, 1);
+    vFill.style.background = `linear-gradient(to right, #000, ${rgbToHex(pureRgb[0], pureRgb[1], pureRgb[2])})`;
+    vThumb.style.left = (state.v * 100) + '%';
+    vLabel.textContent = Math.round(state.v * 100) + '%';
+
+    /* 透明度滑块 */
+    aFill.style.background = `linear-gradient(to right, rgba(${r},${g},${b},0), rgba(${r},${g},${b},1))`;
+    aThumb.style.left = (state.a * 100) + '%';
+    aLabel.textContent = Math.round(state.a * 100) + '%';
+  }
+
+  /* =========================================================
+     色盘交互
+     ========================================================= */
+  function pickAt(clientX, clientY) {
+    const rect = wheel.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = clientX - cx;
+    const dy = clientY - cy;
+    const R = rect.width / 2;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist < 2) {
+      state.s = 0;
+    } else {
+      let hue = Math.atan2(dy, dx) * 180 / Math.PI + 90;
+      if (hue < 0) hue += 360;
+      state.h = hue;
+      state.s = clamp(dist / R, 0, 1);
+    }
+    update();
+  }
+
+  let wheelDragging = false;
+
+  wheel.addEventListener('pointerdown', e => {
+    wheelDragging = true;
+    wheel.setPointerCapture(e.pointerId);
+    pickAt(e.clientX, e.clientY);
+    e.preventDefault();
+  });
+
+  wheel.addEventListener('pointermove', e => {
+    if (!wheelDragging) return;
+    pickAt(e.clientX, e.clientY);
+  });
+
+  wheel.addEventListener('pointerup', e => {
+    if (!wheelDragging) return;
+    wheelDragging = false;
+    try { wheel.releasePointerCapture(e.pointerId); } catch (_) {}
+    pushHistory();
+  });
+
+  wheel.addEventListener('pointercancel', () => { wheelDragging = false; });
+
+  /* =========================================================
+     自定义滑块
+     ========================================================= */
+  function bindSlider(track, onChange) {
+    let active = false;
+    const apply = e => {
+      const rect = track.getBoundingClientRect();
+      const t = clamp((e.clientX - rect.left) / rect.width, 0, 1);
+      onChange(t);
+    };
+    track.addEventListener('pointerdown', e => {
+      active = true;
+      track.setPointerCapture(e.pointerId);
+      apply(e);
+      e.preventDefault();
+    });
+    track.addEventListener('pointermove', e => { if (active) apply(e); });
+    track.addEventListener('pointerup', e => {
+      active = false;
+      try { track.releasePointerCapture(e.pointerId); } catch (_) {}
+    });
+    track.addEventListener('pointercancel', () => { active = false; });
+  }
+
+  bindSlider(vTrack, t => { state.v = t; update(); });
+  bindSlider(aTrack, t => { state.a = t; update(); });
+
+  /* =========================================================
+     输入框交互
+     ========================================================= */
+  function setFromHex(hex, skip) {
+    const rgb = hexToRgb(hex);
+    if (!rgb) return false;
+    const [h, s, v] = rgbToHsv(rgb[0], rgb[1], rgb[2], state.h);
+    state.h = h; state.s = s; state.v = v;
+    update(skip);
+    return true;
+  }
+
+  hexInput.addEventListener('input', () => {
+    const val = hexInput.value.trim();
+    if (/^#?[0-9a-fA-F]{3}$/.test(val) || /^#?[0-9a-fA-F]{6}$/.test(val)) {
+      setFromHex(val, 'hex');
+    }
+  });
+
+  hexInput.addEventListener('blur', () => {
+    if (!setFromHex(hexInput.value, 'hex')) update();
+  });
+
+  [rIn, gIn, bIn].forEach(inp => {
+    inp.addEventListener('input', () => {
+      const r = clamp(Number(rIn.value) || 0, 0, 255);
+      const g = clamp(Number(gIn.value) || 0, 0, 255);
+      const b = clamp(Number(bIn.value) || 0, 0, 255);
+      const [h, s, v] = rgbToHsv(r, g, b, state.h);
+      state.h = h; state.s = s; state.v = v;
+      update('rgb');
+    });
+    inp.addEventListener('blur', () => update());
+  });
+
+  /* =========================================================
+     复制
+     ========================================================= */
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text);
+    }
+    return new Promise((resolve, reject) => {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        resolve();
+      } catch (err) {
+        reject(err);
+      } finally {
+        document.body.removeChild(ta);
+      }
+    });
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 1400);
+  }
+
+  copyHexBtn.addEventListener('click', () => {
+    copyText(hexInput.value)
+      .then(() => toast('已复制 ' + hexInput.value))
+      .catch(() => toast('复制失败，请手动选择'));
+  });
+
+  /* =========================================================
+     历史记录
+     ========================================================= */
+  let history = [];
+
+  function pushHistory() {
+    const [r, g, b] = hsvToRgb(state.h, state.s, state.v);
+    const hex = rgbToHex(r, g, b);
+    if (history[0] === hex) return;
+    history.unshift(hex);
+    history = history.slice(0, 14);
+    renderHistory();
+  }
+
+  function renderHistory() {
+    swatchesEl.innerHTML = '';
+    if (!history.length) {
+      const span = document.createElement('span');
+      span.className = 'empty';
+      span.textContent = '拖动色盘开始取色…';
+      swatchesEl.appendChild(span);
+      return;
+    }
+    history.forEach(hex => {
+      const btn = document.createElement('button');
+      btn.className = 'swatch';
+      btn.style.background = hex;
+      btn.title = hex;
+      btn.addEventListener('click', () => {
+        setFromHex(hex);
+        toast(hex);
+      });
+      swatchesEl.appendChild(btn);
+    });
+  }
+
+  clearHistory.addEventListener('click', () => {
+    history = [];
+    renderHistory();
+  });
+
+  /* =========================================================
+     吸管 / 随机
+     ========================================================= */
+  if ('EyeDropper' in window) {
+    eyedropperBtn.addEventListener('click', async () => {
+      try {
+        const result = await new EyeDropper().open();
+        setFromHex(result.sRGBHex);
+        pushHistory();
+      } catch (_) { /* 用户取消 */ }
+    });
+  } else {
+    eyedropperBtn.disabled = true;
+    eyedropperBtn.title = '当前浏览器不支持 EyeDropper API';
+    eyedropperBtn.textContent = '吸管（不支持）';
+  }
+
+  randomBtn.addEventListener('click', () => {
+    state.h = Math.random() * 360;
+    state.s = 0.35 + Math.random() * 0.65;
+    state.v = 0.45 + Math.random() * 0.55;
+    update();
+    pushHistory();
+  });
+
+  /* =========================================================
+     初始化
+     ========================================================= */
+  renderWheel();
+  update();
+
+  // 尺寸变化时重绘色盘
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      drawnSize = 0;
+      renderWheel();
+    }, 120);
+  });
+
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => {
+      const px = Math.round(wheel.clientWidth * Math.min(window.devicePixelRatio || 1, 2));
+      if (px && px !== drawnSize) {
+        drawnSize = 0;
+        renderWheel();
+      }
+    });
+    ro.observe(wheel);
+  }
+})();
+</script>
+</body>
+</html>
